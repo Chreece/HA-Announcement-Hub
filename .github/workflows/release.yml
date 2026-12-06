@@ -34,6 +34,8 @@ jobs:
         run: |
           python -m compileall -q custom_components tests
           python -m pytest -q
+          node --check custom_components/announcement_hub/frontend/announcement-hub-card.js
+          node --test tests/test_announcement_hub_card.mjs
       - name: Prepare release metadata and notes
         id: prepare
         shell: bash

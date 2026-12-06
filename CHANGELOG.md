@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0b45 - 2026-12-06
+
+**Beta — validated Recorder optimization and consistent frontend asset version.**
+
+- Includes the b44 compact Recorder history and unchanged live queue diagnostics.
+- Synchronize the bundled frontend cache version with the integration release
+  and derive regression expectations from the manifest rather than a fixed beta.
+- Validate the actual dashboard JavaScript before publishing future releases.
+- No changes to delivery, queue persistence, routing, or entity identifiers.
+
 ## 0.10.0b44 - 2026-12-06
 
 **Beta — reduce Recorder storage overhead from queue diagnostics.**

@@ -9,6 +9,8 @@ import { pathToFileURL } from "node:url";
 const CARD_PATH = new URL("../custom_components/announcement_hub/frontend/announcement-hub-card.js", import.meta.url);
 const HTML_PATH = new URL("../custom_components/announcement_hub/frontend/announcement-hub-card.html", import.meta.url);
 const CSS_PATH = new URL("../custom_components/announcement_hub/frontend/announcement-hub-card.css", import.meta.url);
+const MANIFEST_VERSION = JSON.parse(readFileSync(new URL(
+  "../custom_components/announcement_hub/manifest.json", import.meta.url), "utf8")).version;
 const registered = new Map();
 
 globalThis.HTMLElement = class HTMLElement {
@@ -624,10 +626,7 @@ test("every selected option is shown as Title: Value, with translated title and 
 
 test("bundled frontend assets and exact Lovelace module URL have versioned cache keys", () => {
   const js = readFileSync(CARD_PATH, "utf8");
-  const manifest = JSON.parse(readFileSync(new URL(
-    "../custom_components/announcement_hub/manifest.json", import.meta.url), "utf8"));
-  assert.equal(manifest.version, "0.10.0b43");
-  assert.match(js, /const FRONTEND_VERSION = "0\.10\.0b43"/);
+  assert.equal(js.match(/const FRONTEND_VERSION = "([^"]+)"/)?.[1], MANIFEST_VERSION);
   assert.match(js, /const assetUrl = \(name\) => ROOT \+ name \+ "\?v=" /);
   assert.match(js, /fetch\(assetUrl\("announcement-hub-locales.json"\)/);
   assert.match(js, /fetch\(assetUrl\(name\)/);
@@ -922,7 +921,7 @@ test("Greek, German and regional languages use correct card translations", async
   const path = new URL("../custom_components/announcement_hub/frontend/announcement-hub-locales.json", import.meta.url);
   const payload = JSON.parse(readFileSync(path, "utf8"));
   globalThis.fetch = async (url) => {
-    assert.equal(url, "/announcement_hub/announcement-hub-locales.json?v=0.10.0b43");
+    assert.equal(url, "/announcement_hub/announcement-hub-locales.json?v=" + MANIFEST_VERSION);
     return { ok: true, json: async () => payload };
   };
   const card = new Card();
