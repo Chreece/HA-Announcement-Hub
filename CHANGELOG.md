@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0b44 - 2026-12-06
+
+**Beta — reduce Recorder storage overhead from queue diagnostics.**
+
+- Keep the existing current, active, pending and last job attributes, routing
+  information, person destination metadata and AI diagnostics available live
+  for the dashboard and existing automations. Exclude these large, frequently
+  changing snapshots from Recorder history.
+- Preserve the queue length, running state and worker health, and record
+  compact active/prefetch/AI counts and the last job's status, level and
+  completion timestamp.
+- Queue persistence, routing, retries, delivery receipts, notification
+  handling, event publication, and entity IDs are unchanged. Existing
+  Recorder data is not deleted or repacked by this release.
+- Add regression coverage for unchanged live payloads and meaningful,
+  compact historical outcomes.
+
 ## 0.10.0b43 - 2026-11-12
 
 **Beta — keep arrival announcements moving from a doorless occupied room to the configured fallback speaker.**

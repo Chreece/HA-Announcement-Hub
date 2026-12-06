@@ -47,7 +47,7 @@ def test_queue_sensor_has_stable_suggested_id_and_diagnostic_count():
     assert attrs["_attr_suggested_object_id"] == "announcement_hub_queue"
     assert '_attr_translation_key = "queue"' in SENSOR
     assert 'return self._manager.queue_size' in SENSOR
-    assert 'return self._manager.status_dict()' in SENSOR
+    assert 'status = self._manager.status_dict()' in SENSOR
     assert 'SIGNAL_UPDATE' in SENSOR
     assert 'async_dispatcher_connect(' in SENSOR
 
@@ -114,3 +114,60 @@ def test_status_is_registered_as_read_only_response_service():
     assert "queue_entity_id" in CARD
     assert 'this._queueServiceCount = reply.queue_size' in CARD
     assert "setInterval" in CARD and "disconnectedCallback" in CARD
+
+
+def test_queue_recorder_policy_preserves_live_payloads_and_small_history():
+    from copy import deepcopy
+
+    cls = next(node for node in ast.parse(SENSOR).body
+               if isinstance(node, ast.ClassDef)
+               and node.name == "AnnouncementQueueSensor")
+    policy = next(node.value for node in cls.body if isinstance(node, ast.Assign)
+                  and any(isinstance(target, ast.Name)
+                          and target.id == "_unrecorded_attributes"
+                          for target in node.targets))
+    assert isinstance(policy, ast.Call) and policy.func.id == "frozenset"
+    excluded = set(ast.literal_eval(policy.args[0]))
+    assert excluded == {
+        "current", "active", "pending", "last", "prefetching",
+        "ai_processing", "recent_ai", "person_destinations",
+    }
+    getter = next(node for node in cls.body if isinstance(node, ast.FunctionDef)
+                  and node.name == "extra_state_attributes")
+    namespace = {"Any": object}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[getter], type_ignores=[])),
+                 "<production queue attribute getter>", "exec"), namespace)
+    read = namespace["extra_state_attributes"].fget
+    job = {"job_id": "job", "routing_history": [{"stage": "waiting"}],
+           "status": "delivered", "level": "info",
+           "finished_at": "2026-12-06T14:00:00+00:00"}
+    payload = {
+        "running": True, "worker_alive": True, "queue_size": 1,
+        "current": job, "active": [job], "pending": [job], "last": job,
+        "prefetching": ["next"], "ai_processing": ["next"],
+        "recent_ai": [{"job_id": "next", "attempts": [{"outcome": "retry"}]}],
+        "person_destinations": {"person.example": ["room"]},
+    }
+    entity = SimpleNamespace(_manager=SimpleNamespace(status_dict=lambda: payload))
+    original = deepcopy(payload)
+    before = read(entity)
+    assert payload == original
+    assert {key: before[key] for key in payload} == original
+    historical = lambda attributes: {k: v for k, v in attributes.items() if k not in excluded}
+    assert historical(before) == {
+        "running": True, "worker_alive": True, "queue_size": 1,
+        "active_count": 1, "prefetching_count": 1, "ai_processing_count": 1,
+        "last_status": "delivered", "last_level": "info",
+        "last_finished_at": "2026-12-06T14:00:00+00:00",
+    }
+    job["routing_history"].append({"stage": "new diagnostic"})
+    payload["recent_ai"].append({"job_id": "next", "attempts": []})
+    assert historical(read(entity)) == historical(before)
+    job["status"] = "failed"
+    assert historical(read(entity))["last_status"] == "failed"
+    payload.update(current=None, active=[], pending=[], last=None,
+                   prefetching=[], ai_processing=[], queue_size=0)
+    empty = historical(read(entity))
+    assert empty["active_count"] == 0
+    assert empty["queue_size"] == 0
+    assert empty["last_status"] is None

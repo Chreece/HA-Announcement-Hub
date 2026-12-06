@@ -36,6 +36,14 @@ class AnnouncementQueueSensor(SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_native_unit_of_measurement = "announcements"
 
+    # Queue and routing details are a live dashboard snapshot, not historical
+    # sensor measurements. Keep them available to existing consumers without
+    # copying every job and its routing history into Recorder on each update.
+    _unrecorded_attributes = frozenset({
+        "current", "active", "pending", "last", "prefetching",
+        "ai_processing", "recent_ai", "person_destinations",
+    })
+
     def __init__(self, manager: AnnouncementManager, entry_id: str) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry_id}_queue"
@@ -50,7 +58,18 @@ class AnnouncementQueueSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self._manager.status_dict()
+        status = self._manager.status_dict()
+        last = status.get("last") or {}
+        return {
+            **status,
+            # Keep useful, compact delivery history without the nested job.
+            "active_count": len(status.get("active") or ()),
+            "prefetching_count": len(status.get("prefetching") or ()),
+            "ai_processing_count": len(status.get("ai_processing") or ()),
+            "last_status": last.get("status"),
+            "last_level": last.get("level"),
+            "last_finished_at": last.get("finished_at"),
+        }
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
