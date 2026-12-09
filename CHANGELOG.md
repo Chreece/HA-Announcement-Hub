@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0b49 - 2026-12-09
+
+- Fix combined area and exact-recipient announcements incorrectly rejecting omitted integration, device, entity or service selectors during internal fanout. Existing explicit-empty selector validation and recipient restrictions remain intact.
+- Exercise all seven exact-selector combinations with and without explicit delivery channels, plus empty-selector and service-only rejection.
+
 ## 0.10.0b48 - 2026-12-09
 
 - Update locale-count assertions for the two new translated strings.

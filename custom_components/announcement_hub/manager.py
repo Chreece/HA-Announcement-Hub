@@ -1358,7 +1358,7 @@ class AnnouncementManager:
                 ai_mode=ai_mode, tts_engine=tts_engine,
                 pre_announce_sound=pre_announce_sound,
                 translate_to=translate_to,
-                channels=channel_tokens, _fanout=True,
+                channels=channel_tokens or None, _fanout=True,
                 manual_targets=manual_targets,
                 _group_token=group_token,
             )
@@ -1370,8 +1370,13 @@ class AnnouncementManager:
             )
             try:
                 explicit_job = await self.async_enqueue(
-                    **common, areas=None, integrations=integration_tokens,
-                    devices=device_tokens, entities=entity_tokens,
+                    # Normalization produces [] for omitted selectors. The
+                    # public validator intentionally rejects explicit empty
+                    # selectors, so preserve omission across internal fanout.
+                    **common, areas=None,
+                    integrations=integration_tokens or None,
+                    devices=device_tokens or None,
+                    entities=entity_tokens or None,
                 )
             except BaseException:
                 with suppress(ServiceValidationError):
