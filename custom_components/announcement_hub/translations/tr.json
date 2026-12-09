@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "TTS motorunu geçersiz kıl",
           "description": "Ek alıcı cihaz seçmeden bu duyuru için mevcut bir TTS motoru seçin."
+        },
+        "person_destination_fallback": {
+          "name": "Kişisel cihaz türleri arasında alternatif teslimat",
+          "description": "Seçilen kişisel cihaz türlerini sırayla dener ve başarılı bir sağlayıcı çağrısından sonra durur. Oda yerine en az iki atanmış cihaz türü seçin."
         }
       }
     },

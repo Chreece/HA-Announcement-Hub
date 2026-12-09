@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "Nadpisz silnik TTS",
           "description": "Wybierz jeden istniejący silnik TTS dla tego ogłoszenia bez dodawania urządzeń docelowych."
+        },
+        "person_destination_fallback": {
+          "name": "Przełączanie awaryjne między typami urządzeń osobistych",
+          "description": "Próbuje kolejno wybranych typów urządzeń osobistych i kończy po udanym wywołaniu dostawcy. Wybierz co najmniej dwa przypisane typy urządzeń, nie Pomieszczenie."
         }
       }
     },

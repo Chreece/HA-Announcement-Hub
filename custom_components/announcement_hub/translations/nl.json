@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "TTS-engine overschrijven",
           "description": "Kies één bestaande TTS-engine voor deze aankondiging zonder extra uitvoerapparaten als ontvangers toe te voegen."
+        },
+        "person_destination_fallback": {
+          "name": "Terugval tussen persoonlijke apparaattypen",
+          "description": "Probeert de geselecteerde persoonlijke apparaattypen op volgorde en stopt na een geslaagde provideraanroep. Selecteer minstens twee toegewezen apparaattypen, niet Kamer."
         }
       }
     },

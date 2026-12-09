@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "TTS-Engine überschreiben",
           "description": "Eine vorhandene TTS-Engine für diese Ansage wählen, ohne zusätzliche Ausgabegeräte auszuwählen."
+        },
+        "person_destination_fallback": {
+          "name": "Ausweichzustellung zwischen persönlichen Gerätetypen",
+          "description": "Versucht die ausgewählten persönlichen Gerätetypen der Reihe nach und beendet die Zustellung nach einem erfolgreichen Dienstaufruf. Wählen Sie mindestens zwei zugewiesene Gerätetypen, nicht Raum."
         }
       }
     },

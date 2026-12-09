@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "Přepsat modul TTS",
           "description": "Vyberte jeden existující modul TTS pro toto oznámení bez přidání dalších přijímajících zařízení."
+        },
+        "person_destination_fallback": {
+          "name": "Náhradní doručení mezi typy osobních zařízení",
+          "description": "Zkouší vybrané typy osobních zařízení v pořadí a skončí po úspěšném volání poskytovatele. Vyberte alespoň dva přiřazené typy zařízení, nikoli Místnost."
         }
       }
     },

@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "Substituir motor TTS",
           "description": "Escolha um motor TTS existente para este anúncio sem selecionar dispositivos adicionais."
+        },
+        "person_destination_fallback": {
+          "name": "Alternativa entre tipos de dispositivos pessoais",
+          "description": "Tenta os tipos de dispositivos pessoais selecionados pela ordem indicada e termina após uma chamada bem-sucedida ao fornecedor. Selecione pelo menos dois tipos atribuídos, não Divisão."
         }
       }
     },

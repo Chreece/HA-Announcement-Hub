@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "TTS engine override",
           "description": "Select one existing TTS engine for this announcement without selecting extra devices."
+        },
+        "person_destination_fallback": {
+          "name": "Fallback between personal device types",
+          "description": "Try the selected personal device types in order and stop after a successful provider call. Select at least two assigned device types, not Room."
         }
       }
     },

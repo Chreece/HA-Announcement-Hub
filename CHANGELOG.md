@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.10.0b46 - 2026-12-09
+## 0.10.0b47 - 2026-12-09
+
+- Complete native action translations in all supported languages; supersedes the unpublished b46 build.
 
 - Recheck recovered rooms after General provider failure; persist route transitions.
 - Try the alternate same-room visual channel when speech fails; prevent channel retry loops.

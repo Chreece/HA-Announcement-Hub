@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "覆盖 TTS 引擎",
           "description": "为此公告选择一个现有 TTS 引擎，不会增加其他接收设备。"
+        },
+        "person_destination_fallback": {
+          "name": "个人设备类型之间的备用投递",
+          "description": "按顺序尝试所选个人设备类型，在提供方调用成功后停止。请选择至少两种已分配的设备类型，不要选择房间。"
         }
       }
     },

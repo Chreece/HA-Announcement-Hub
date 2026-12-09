@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "Åsidosätt TTS-motor",
           "description": "Välj en befintlig TTS-motor för detta meddelande utan att välja fler mottagarenheter."
+        },
+        "person_destination_fallback": {
+          "name": "Reservleverans mellan personliga enhetstyper",
+          "description": "Provar valda personliga enhetstyper i ordning och slutar efter ett lyckat leverantörsanrop. Välj minst två tilldelade enhetstyper, inte Rum."
         }
       }
     },

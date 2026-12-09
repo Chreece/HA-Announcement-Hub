@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "覆蓋 TTS 引擎",
           "description": "為此公告選擇一個現有 TTS 引擎，不會增加其他接收設備。"
+        },
+        "person_destination_fallback": {
+          "name": "個人裝置類型之間的備援傳送",
+          "description": "依序嘗試所選個人裝置類型，在提供者呼叫成功後停止。請選擇至少兩種已指派的裝置類型，不要選擇房間。"
         }
       }
     },

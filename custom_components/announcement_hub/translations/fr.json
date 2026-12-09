@@ -932,6 +932,10 @@
         "tts_engine": {
           "name": "Remplacer le moteur TTS",
           "description": "Choisir un moteur TTS existant pour cette annonce, sans ajouter d’appareils destinataires."
+        },
+        "person_destination_fallback": {
+          "name": "Repli entre types d'appareils personnels",
+          "description": "Essaie les types d'appareils personnels sélectionnés dans l'ordre et s'arrête après un appel réussi au fournisseur. Sélectionnez au moins deux types attribués, pas Pièce."
         }
       }
     },
