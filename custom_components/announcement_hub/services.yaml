@@ -65,6 +65,10 @@ send:
                 - tablet
                 - other
               translation_key: person_destination
+        person_destination_fallback:
+          default: false
+          selector:
+            boolean:
         person_translate:
           selector:
             boolean:

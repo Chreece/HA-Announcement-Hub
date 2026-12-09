@@ -1593,3 +1593,31 @@ remain in force; an unsafe second response still falls back to the original.
 The `recent_ai` sensor history includes the safe retry count and failure
 classification, so a previous failed announcement remains inspectable after
 other announcements succeed.
+
+
+### Ordered fallback between personal devices
+
+By default, the `person_destination` list retains its existing multi-recipient
+behavior. Set `person_destination_fallback: true` to try the selected types
+in order and stop after one successful provider call.
+
+```yaml
+action: notify.announcement_hub
+data:
+  text: "The washing machine has finished."
+  target_person: [person.alex]
+  person_destination: [mobile, watch, tablet]
+  person_destination_fallback: true
+  service: [notification]
+```
+
+All requested types must be configured for the selected person. An unavailable
+route waits for the configured availability grace, then advances. An attempted
+route with no successful provider call also advances. If all routes fail, the
+job stays in the queue and retries after a cooldown. The queue retains its route
+order and position across restart. Reassigned or removed destinations are
+rechecked before sending: queued messages never automatically transfer to new
+endpoints, but newly submitted messages use the updated profile. The optional
+ordered fallback is for named mobile, watch, tablet and other destinations;
+Room and exact integration/device selections remain strict. A successful
+provider call is not a guarantee of actual on-device receipt.

@@ -143,6 +143,9 @@ class AnnouncementJob:
     manual_targets: bool = False
     person_ids: tuple[str, ...] = ()
     presence_sensors: tuple[str, ...] = ()
+    person_destination_bindings: dict[str, list[str]] = field(default_factory=dict)
+    person_fallback_routes: list[dict[str, Any]] = field(default_factory=list)
+    person_fallback_index: int = 0
     pre_announce_sound: bool | None = None
     click_action: str | None = None
     # A room request is a preference that escalates through occupied rooms,
@@ -402,6 +405,7 @@ class AnnouncementJob:
             "related_job_ids": list(self.related_job_ids),
             "group_id": self.group_id,
             "routing_mode": self.routing_mode,
+            "person_fallback_order": [route["slot"] for route in self.person_fallback_routes],
             "routing_stage": self.routing_stage,
             "preferred_areas": list(self.preferred_areas),
             "routing_history": list(self.routing_history[-12:]),

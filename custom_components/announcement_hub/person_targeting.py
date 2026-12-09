@@ -177,3 +177,56 @@ def resolve_person_rooms(
             )
         found.append((entity_id, room))
     return found
+
+
+def person_output_selection_allowed(profile: Mapping[str, Any], entities: Sequence[str],
+                                    bindings: Mapping[str, Sequence[str]] | None = None) -> bool:
+    """Check current profile assignments without expanding a frozen recipient."""
+    if not isinstance(profile, Mapping) or profile.get("enabled", True) is False:
+        return False
+    configured = profile.get("destinations")
+    if not isinstance(configured, Mapping):
+        return False
+    allowed = {
+        x for slot in PERSON_DESTINATIONS[1:]
+        for x in (configured[slot] if isinstance(configured.get(slot), (list, tuple)) else ())
+        if isinstance(x, str)
+    }
+    if not entities or not set(entities).issubset(allowed):
+        return False
+    for slot, selected in (bindings or {}).items():
+        if slot in PERSON_DESTINATIONS[1:]:
+            values = configured.get(slot)
+            if not isinstance(values, (list, tuple)) or not set(selected).issubset(
+                x for x in values if isinstance(x, str)
+            ):
+                return False
+    return True
+
+
+def build_person_fallback_routes(job: Any, destinations: Mapping[str, Sequence[str]],
+                                 companion_by_entity: Mapping[str, str]) -> list[dict[str, Any]]:
+    """Partition only the already authorized physical plan into ordered device types."""
+    routes = []
+    for slot, entities in destinations.items():
+        owned = set(entities)
+        visual = [ref for ref in job.notify_outputs
+                  if ref.startswith("entity:") and ref.removeprefix("entity:") in owned]
+        direct = [ref for ref in job.room_tts_players if ref in owned]
+        snapcast = [ref for ref in job.snapcast_clients if job.server_tts_enabled and ref in owned]
+        companion = [entry for entry in job.companion_tts_entries
+                     if entry in {companion_by_entity.get(entity) for entity in owned}]
+        if (job.notify_text and visual) or (job.tts_text and (direct or snapcast or companion)):
+            routes.append(dict(slot=slot, entities=list(entities), notify_outputs=visual,
+                               room_tts_players=direct, snapcast_clients=snapcast,
+                               companion_tts_entries=companion))
+    return routes
+
+
+def apply_person_fallback_route(job: Any) -> None:
+    """Activate one persisted route without changing source text or TTS infrastructure."""
+    route = job.person_fallback_routes[job.person_fallback_index]
+    job.routing_stage = "person:" + route["slot"]
+    for field in ("notify_outputs", "room_tts_players", "snapcast_clients", "companion_tts_entries"):
+        setattr(job, field, tuple(route[field]))
+    job.server_tts_enabled = bool(job.snapcast_clients and job.tts_engines and job.tts_media_player)

@@ -46,6 +46,7 @@ from .const import (
     ATTR_AREA,
     ATTR_TARGET_PERSON,
     ATTR_PERSON_DESTINATION,
+    ATTR_PERSON_DESTINATION_FALLBACK,
     ATTR_PERSON_INTEGRATION,
     ATTR_PERSON_DEVICE,
     ATTR_PERSON_TRANSLATE,
@@ -248,6 +249,7 @@ SEND_SCHEMA = probatio.All(
             probatio.Optional(ATTR_PERSON_DEVICE): probatio.All(
                 probatio.EnsureList(), [cv.string]
             ),
+            probatio.Optional(ATTR_PERSON_DESTINATION_FALLBACK, default=False): bool,
             probatio.Optional(ATTR_PERSON_TRANSLATE): bool,
             probatio.Optional(ATTR_PERSON_GREETING): bool,
             probatio.Optional(ATTR_PRE_ANNOUNCE_SOUND): bool,
@@ -468,6 +470,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
         people = call.data.get(ATTR_TARGET_PERSON)
         destinations = tuple(dict.fromkeys(call.data[ATTR_PERSON_DESTINATION]))
+        person_fallback = call.data.get(ATTR_PERSON_DESTINATION_FALLBACK, False)
         wanted_person_integrations = tuple(dict.fromkeys(
             value.strip() for value in call.data.get(ATTR_PERSON_INTEGRATION, ())
             if value.strip()
@@ -484,7 +487,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             devices=wanted_person_devices,
         )
         if people is None:
-            if (destinations != ("room",) or ATTR_PERSON_TRANSLATE in call.data
+            if (destinations != ("room",) or person_fallback or ATTR_PERSON_TRANSLATE in call.data
                     or wanted_person_integrations or wanted_person_devices):
                 raise ServiceValidationError(
                     "person_destination and person_translate require target_person"
@@ -499,6 +502,11 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
                 raise ServiceValidationError(
                     "target_person cannot be combined with area, output, "
                     "integration, device or entity"
+                )
+            if person_fallback and ("room" in destinations or wanted_person_integrations
+                                    or wanted_person_devices or len(destinations) < 2):
+                raise ServiceValidationError(
+                    "Personal fallback requires at least two named device types (mobile, watch, tablet, other), not room or exact selectors"
                 )
             profiles = manager.settings.get(CONF_PERSON_PROFILES, {})
             if not isinstance(profiles, dict):
@@ -673,6 +681,11 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
                         continue
                     local = personal_options([person_id])
                     local["entities"] = refs
+                    local["_person_destination_bindings"] = {
+                        slot: values for slot, values in assigned[person_id].items()
+                        if slot != "room" and values
+                    }
+                    local["_person_destination_fallback"] = person_fallback
                     created.append(await manager.async_enqueue(**local))
             except BaseException:
                 for pending_job in created:

@@ -46,6 +46,10 @@ from homeassistant.helpers.storage import Store
 from .ai_filter import async_filter_announcement
 from .ai_settings import resolve_ai_enabled
 from .person_delivery import person_is_enabled, presence_confirmed
+from .person_targeting import (
+    person_output_selection_allowed, build_person_fallback_routes,
+    apply_person_fallback_route, resolve_person_rooms, PersonTargetError,
+)
 from .targeting import channel_selection, filter_selected_outputs, physical_keys, restrict_physical_keys
 from .notify_click_action import mobile_click_action_data
 from .const import (
@@ -216,6 +220,7 @@ from .outputs import (
     companion_output_available,
     entity_area_id,
     entity_integration,
+    entity_config_entry_id,
     expand_companion_tts_tokens,
     expand_notify_output_tokens,
     expand_media_player_tokens,
@@ -1228,6 +1233,8 @@ class AnnouncementManager:
         _person_targeted: bool = False,
         _person_ids: Sequence[str] = (),
         _presence_sensors: Sequence[str] = (),
+        _person_destination_bindings: Mapping[str, Sequence[str]] | None = None,
+        _person_destination_fallback: bool = False,
         manual_targets: bool = False,
         _group_token: str | None = None,
         _excluded_physical: Sequence[str] = (),
@@ -2293,6 +2300,23 @@ class AnnouncementManager:
             ),
         )
         job.group_id = _group_token
+        job.person_destination_bindings = {
+            key: list(values) for key, values in (_person_destination_bindings or {}).items()
+        }
+        if _person_destination_fallback:
+            companion_by_entity = {
+                entity: entry_id
+                for values in job.person_destination_bindings.values()
+                for entity in values
+                if entity.startswith("notify.")
+                and (entry_id := entity_config_entry_id(self.hass, entity))
+            }
+            job.person_fallback_routes = build_person_fallback_routes(
+                job, job.person_destination_bindings, companion_by_entity,
+            )
+            if not job.person_fallback_routes:
+                raise ServiceValidationError("No selected personal destination matches the requested channel")
+            apply_person_fallback_route(job)
         if room_fallback_routing:
             self._prepare_staged_route(job)
         job.queue_order = self._next_queue_order
@@ -3014,10 +3038,54 @@ class AnnouncementManager:
         if any(not person_is_enabled(profiles.get(person_id, {}))
                for person_id in job.person_ids):
             return False
+        if job.person_ids and getattr(job, "routing_mode", "normal") == "person":
+            preferred = tuple(getattr(job, "preferred_areas", ()))
+            if preferred:
+                # A queued private room message cannot follow the old room
+                # after its intended listener moves away.
+                try:
+                    rooms = resolve_person_rooms(self.hass, job.person_ids, profiles)
+                    if any(self._resolve_area_ids((room,))[0] not in preferred
+                           for _, room in rooms):
+                        return False
+                except (PersonTargetError, ServiceValidationError, IndexError):
+                    return False
+            else:
+                if len(job.person_ids) != 1:
+                    return False
+                bindings = getattr(job, "person_destination_bindings", {})
+                routes = getattr(job, "person_fallback_routes", ())
+                if routes:
+                    route = routes[job.person_fallback_index]
+                    entities = tuple(route["entities"])
+                    bindings = {route["slot"]: entities}
+                else:
+                    tokens = tuple(job.requested_services)
+                    if any(not token.startswith("entity:") for token in tokens):
+                        return False
+                    entities = tuple(token.removeprefix("entity:") for token in tokens)
+                if not person_output_selection_allowed(profiles.get(job.person_ids[0], {}), entities, bindings):
+                    return False
+                registry = er.async_get(self.hass)
+                if any((entry := registry.async_get(entity)) is None
+                       or entry.disabled_by is not None for entity in entities):
+                    return False
+                allowed = set(entities)
+                if any(not ref.startswith("entity:") or ref.removeprefix("entity:") not in allowed
+                       for ref in job.notify_outputs):
+                    return False
+                if not set((*job.room_tts_players, *job.snapcast_clients)).issubset(allowed):
+                    return False
+                allowed_entries = {entity_config_entry_id(self.hass, entity)
+                                   for entity in entities if entity.startswith("notify.")}
+                if not set(job.companion_tts_entries).issubset(allowed_entries):
+                    return False
         # A room switch also applies to automatic and ordinary area jobs.
         # Refuse a mixed-room batch rather than leak to a disabled room.
         # A queued job may have moved to its current staged room already.
-        current_areas = tuple(getattr(job, "outputs", ())) or tuple(getattr(job, "preferred_areas", ()))
+        current_areas = tuple(getattr(job, "outputs", ()))
+        if not current_areas and getattr(job, "routing_mode", "normal") != "room_fallback":
+            current_areas = tuple(getattr(job, "preferred_areas", ()))
         if any(area_enabled.get(room_id, True) is False
                for room_id in current_areas):
             return False
@@ -3312,6 +3380,17 @@ class AnnouncementManager:
             except (TypeError, ValueError):
                 pass
             job.routing_retry_after = None
+            if job.routing_stage == "general":
+                # A ready-looking but repeatedly failing provider must not
+                # prevent recovered authorized rooms from being reconsidered.
+                job.routing_stage = "primary"
+                job.routing_stage_started_at = utcnow_iso()
+                job.routing_audio_retry = False
+                job.routing_channel_retry = None
+                job.routing_history.append("general: retry permitted rooms after provider failure")
+                job.routing_history = job.routing_history[-24:]
+                self._schedule_save()
+                self._notify_update()
         # A queued announcement can sit in the final/general stage while
         # people move to another room. Revisit immediately on a real change,
         # instead of holding for another availability grace period.
@@ -3356,6 +3435,8 @@ class AnnouncementManager:
                     job.routing_audio_retry = False
                     job.routing_channel_retry = None
                     job.routing_stage_started_at = utcnow_iso()
+                    self._schedule_save()
+                    self._notify_update()
                     continue
                 return False
             if has_configured_output and timeout > 0:
@@ -3403,7 +3484,11 @@ class AnnouncementManager:
             both_texts
             and attempted_one
             and job.routing_channel_retry is None
-            and mode in (CHANNEL_VISUAL_THEN_TTS, CHANNEL_TTS_THEN_VISUAL)
+            and (
+                mode in (CHANNEL_VISUAL_THEN_TTS, CHANNEL_TTS_THEN_VISUAL)
+                or (selected_audio and not job.routing_audio_retry
+                    and job.routing_stage in {"primary", "occupied", "fallback"})
+            )
         ):
             desired_retry = "tts" if selected_visual else "visual"
 
@@ -3443,6 +3528,7 @@ class AnnouncementManager:
                 and job.notify_outputs
                 and not selected_audio
                 and not job.routing_audio_retry
+                and job.routing_channel_retry is None
                 and minimum_tts_level != TTS_LEVEL_NEVER
                 and not tts_allowed_for_level(job.level, minimum_tts_level)
             )
@@ -3475,6 +3561,46 @@ class AnnouncementManager:
             self._queue, key=self._queue_order_key
         ))
 
+    def _advance_person_fallback(self, job: AnnouncementJob, reason: str) -> None:
+        """Advance only through explicitly selected personal device types."""
+        job.routing_history.append(f"{job.routing_stage}: {reason}")
+        job.routing_history = job.routing_history[-24:]
+        job.person_fallback_index += 1
+        if job.person_fallback_index >= len(job.person_fallback_routes):
+            job.person_fallback_index = 0
+            job.routing_retry_after = (datetime.now(UTC) + timedelta(
+                seconds=max(self._availability_timeout, 5.0)
+            )).isoformat()
+        job.routing_stage_started_at = utcnow_iso()
+        apply_person_fallback_route(job)
+        self._schedule_save()
+        self._notify_update()
+
+    def _person_fallback_ready(self, job: AnnouncementJob) -> bool:
+        """Wait for an authorized route, then try the next chosen type."""
+        if job.routing_retry_after:
+            try:
+                if datetime.now(UTC) < datetime.fromisoformat(job.routing_retry_after):
+                    return False
+            except (TypeError, ValueError):
+                pass
+            job.routing_retry_after = None
+            job.routing_stage_started_at = utcnow_iso()
+        for _ in range(len(job.person_fallback_routes)):
+            apply_person_fallback_route(job)
+            authorized = self._person_authorized_now(job)
+            if authorized and self._job_runnable_now(job):
+                self._schedule_prefetch(job)
+                return True
+            if authorized and self._routing_stage_age(job) < self._availability_timeout:
+                return False
+            self._advance_person_fallback(
+                job, "unavailable after grace period" if authorized else "destination no longer authorized"
+            )
+            if job.routing_retry_after:
+                return False
+        return False
+
     def _requeue_undelivered_job(
         self, job: AnnouncementJob, reason: str
     ) -> None:
@@ -3488,10 +3614,13 @@ class AnnouncementManager:
         if job.routing_mode == "room_fallback":
             self._requeue_undelivered_stage(job, reason)
         else:
-            delay = max(self._availability_timeout, 5.0)
-            job.routing_retry_after = (
-                datetime.now(UTC) + timedelta(seconds=delay)
-            ).isoformat()
+            if getattr(job, "person_fallback_routes", ()):
+                self._advance_person_fallback(job, reason)
+            else:
+                delay = max(self._availability_timeout, 5.0)
+                job.routing_retry_after = (
+                    datetime.now(UTC) + timedelta(seconds=delay)
+                ).isoformat()
             job.status = "pending"
             job.started_at = None
             job.finished_at = None
@@ -3672,14 +3801,22 @@ class AnnouncementManager:
             # room: a cold AI model must not reserve every shared phone.
             blocked_room = bool(rooms & reserved_rooms)
             reserved_rooms.update(rooms)
-            if blocked_room or self._delivery_lane_keys(job) & active_resources:
+            dynamic_route = job.routing_mode == "room_fallback" or bool(
+                getattr(job, "person_fallback_routes", ())
+            )
+            if blocked_room or (not dynamic_route and self._delivery_lane_keys(job) & active_resources):
                 continue
             permit = getattr(self, "_person_authorized_now", None)
-            if permit is not None and not permit(job):
+            if not dynamic_route and permit is not None and not permit(job):
                 continue
             if job.ai.get("pending_preprocessing"):
                 # AI is never awaited by the delivery worker. A later ready
                 # alert can proceed while an earlier model cold-starts.
+                continue
+            if getattr(job, "person_fallback_routes", ()):
+                if (self._person_fallback_ready(job)
+                        and not self._delivery_lane_keys(job) & active_resources):
+                    return job
                 continue
             if job.routing_mode == "room_fallback":
                 ready = self._staged_route_ready(job)
@@ -3693,6 +3830,7 @@ class AnnouncementManager:
                 if (
                     ready
                     and not blocked_live_room
+                    and (permit is None or permit(job))
                     and not self._delivery_lane_keys(job) & active_resources
                 ):
                     return job

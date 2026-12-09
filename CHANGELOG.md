@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0b46 - 2026-12-09
+
+- Recheck recovered rooms after General provider failure; persist route transitions.
+- Try the alternate same-room visual channel when speech fails; prevent channel retry loops.
+- Replan automatic routing before enforcing the selected room's current mute or resource lock.
+- Revalidate queued personal assignments and current room location before physical delivery.
+- Add opt-in ordered personal-device fallback through `person_destination_fallback`, respecting device type, channel and profile restrictions and retaining retry state across restarts.
+
 ## 0.10.0b45 - 2026-12-06
 
 **Beta — validated Recorder optimization and consistent frontend asset version.**

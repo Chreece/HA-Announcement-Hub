@@ -1447,3 +1447,41 @@ def test_sleeping_house_fallback_does_not_bypass_explicit_targets(monkeypatch):
     j = job(services=("nfandroidtv",))
     assert not manager._staged_route_ready(j)
     assert "entity:notify.phone" not in j.notify_outputs
+
+
+def test_failed_general_provider_rechecks_recovered_room(monkeypatch):
+    global manager
+    manager = FakeManager(available={"entity:notify.phone": True})
+    configure_manager(monkeypatch, manager)
+    j = job()
+    j.routing_stage = "general"
+    assert manager._staged_route_ready(j)
+    manager._requeue_undelivered_stage(j, "general provider failed")
+    assert j.routing_retry_after
+    manager.available["entity:notify.kitchen"] = True
+    j.routing_retry_after = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+    assert manager._staged_route_ready(j)
+    assert j.routing_stage == "primary"
+    assert j.notify_outputs == ("entity:notify.kitchen",)
+
+
+def test_both_mode_failed_audio_can_retry_recovered_same_room_visual(monkeypatch):
+    global manager
+    manager = FakeManager(
+        kitchen_snapcast=True,
+        available={"media_player.kitchen_snapcast": True, "entity:notify.living": True},
+    )
+    configure_manager(monkeypatch, manager)
+    j = job()
+    assert manager._staged_route_ready(j)
+    assert j.snapcast_clients == ("media_player.kitchen_snapcast",)
+    manager.available["entity:notify.kitchen"] = True
+    manager._requeue_undelivered_stage(j, "speech provider failed")
+    assert j.routing_stage == "primary"
+    assert j.routing_channel_retry == "visual"
+    assert manager._staged_route_ready(j)
+    assert j.notify_outputs == ("entity:notify.kitchen",)
+    assert not j.snapcast_clients
+    manager._requeue_undelivered_stage(j, "visual provider failed")
+    assert j.routing_stage == "occupied"
+    assert j.routing_channel_retry is None

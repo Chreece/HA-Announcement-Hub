@@ -146,3 +146,44 @@ def test_language_and_missing_destination_fail_closed():
     assert "Person translation requires a person/group or global TTS language" in service
     assert "Person translation language must be a language name" in service
     assert "entry is None or entry.disabled_by is not None" in service
+
+
+def test_person_type_assignments_revalidated():
+    a = {"destinations": {"mobile": ["notify.phone_a"], "watch": ["notify.watch_a"]}}
+    b = {"destinations": {"mobile": ["notify.phone_b"]}}
+    assert person.selected_person_destinations(a, "mobile") == {"mobile": ("notify.phone_a",)}
+    assert person.selected_person_destinations(b, "mobile") == {"mobile": ("notify.phone_b",)}
+    assert person.person_output_selection_allowed(a, ("notify.phone_a",), {"mobile": ("notify.phone_a",)})
+    assert not person.person_output_selection_allowed(b, ("notify.phone_a",))
+    a["destinations"]["mobile"] = ["notify.new_phone_a"]
+    assert not person.person_output_selection_allowed(a, ("notify.phone_a",))
+    a["destinations"]["watch"].append("notify.phone_a")
+    assert not person.person_output_selection_allowed(a, ("notify.phone_a",), {"mobile": ("notify.phone_a",)})
+
+
+def test_ordered_person_fallback_partitions_only_authorized_plan():
+    j = SimpleNamespace(
+        notify_outputs=("entity:notify.phone_a", "entity:notify.watch_a", "entity:notify.unrelated"),
+        room_tts_players=("media_player.tablet_a", "media_player.unrelated"),
+        snapcast_clients=(), companion_tts_entries=("phone_entry", "unrelated_entry"),
+        server_tts_enabled=False, tts_text="speech", notify_text="written",
+        tts_engines=("tts.piper",), tts_media_player=None, person_fallback_index=0,
+    )
+    j.person_fallback_routes = person.build_person_fallback_routes(
+        j, {"mobile": ("notify.phone_a",), "watch": ("notify.watch_a",),
+            "tablet": ("media_player.tablet_a",)}, {"notify.phone_a": "phone_entry"},
+    )
+    assert [r["slot"] for r in j.person_fallback_routes] == ["mobile", "watch", "tablet"]
+    person.apply_person_fallback_route(j)
+    assert j.notify_outputs == ("entity:notify.phone_a",)
+    assert j.companion_tts_entries == ("phone_entry",)
+    assert not j.room_tts_players
+    j.person_fallback_index = 1
+    person.apply_person_fallback_route(j)
+    assert j.notify_outputs == ("entity:notify.watch_a",)
+    assert not j.companion_tts_entries
+    j.person_fallback_index = 2
+    person.apply_person_fallback_route(j)
+    assert j.room_tts_players == ("media_player.tablet_a",)
+    assert not j.notify_outputs
+    assert j.routing_stage == "person:tablet"

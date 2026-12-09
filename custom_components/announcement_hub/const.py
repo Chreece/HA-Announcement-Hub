@@ -8,7 +8,7 @@ from homeassistant.const import Platform
 
 DOMAIN: Final = "announcement_hub"
 NAME: Final = "Announcement Hub"
-VERSION: Final = "0.10.0b45"
+VERSION: Final = "0.10.0b46"
 PLATFORMS: Final = [Platform.SENSOR, Platform.SWITCH]
 
 SERVICE_SEND: Final = "send"
@@ -28,6 +28,7 @@ ATTR_OUTPUT: Final = "output"  # Hidden legacy alias; use area for new actions.
 ATTR_AREA: Final = "area"
 ATTR_TARGET_PERSON: Final = "target_person"
 ATTR_PERSON_DESTINATION: Final = "person_destination"
+ATTR_PERSON_DESTINATION_FALLBACK: Final = "person_destination_fallback"
 ATTR_PERSON_INTEGRATION: Final = "person_integration"
 ATTR_PERSON_DEVICE: Final = "person_device"
 ATTR_PERSON_TRANSLATE: Final = "person_translate"
