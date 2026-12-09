@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.10.0b47 - 2026-12-09
+## 0.10.0b48 - 2026-12-09
+
+- Update locale-count assertions for the two new translated strings.
 
 - Complete native action translations in all supported languages; supersedes the unpublished b46 build.
 
