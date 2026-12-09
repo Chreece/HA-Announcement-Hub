@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.10.0b49 - 2026-12-09
+## 0.10.0b50 - 2026-12-09
 
+- Supersedes the unpublished b49 build; correct the regression test source formatting.
 - Fix combined area and exact-recipient announcements incorrectly rejecting omitted integration, device, entity or service selectors during internal fanout. Existing explicit-empty selector validation and recipient restrictions remain intact.
 - Exercise all seven exact-selector combinations with and without explicit delivery channels, plus empty-selector and service-only rejection.
 

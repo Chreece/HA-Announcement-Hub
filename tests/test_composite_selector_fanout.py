@@ -38,7 +38,9 @@ ensure_list.decorator_list = []
 # planner / queue side effects, which require a running Home Assistant.
 split = next(i for i, node in enumerate(enqueue.body)
              if isinstance(node, ast.If)
-             and isinstance(node.test, ast.BoolOp)\n             and {n.id for n in ast.walk(node.test) if isinstance(n, ast.Name)}\n             == {"explicit_area_routing", "requested", "_fanout"})
+             and isinstance(node.test, ast.BoolOp)
+             and {n.id for n in ast.walk(node.test) if isinstance(n, ast.Name)}
+             == {"explicit_area_routing", "requested", "_fanout"})
 enqueue.body = enqueue.body[:split + 1] + ast.parse(
     "return self._leaf(areas, integrations, devices, entities, channels, _group_token)"
 ).body
